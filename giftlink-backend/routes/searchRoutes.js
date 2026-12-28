@@ -13,25 +13,25 @@ router.get('/', async (req, res, next) => {
         const query = {};
 
         // Task 2: Add a non-empty name filter
-        if (req.query.name && req.query.name.trim() !== '') {
+        if (typeof req.query.name === 'string' && req.query.name.trim() !== '') {
             query.name = {
-                $regex: req.query.name,
+                $regex: req.query.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'),
                 $options: 'i'
             };
         }
 
         // Task 3: Add other filters
-        if (req.query.category) {
+        if (typeof req.query.category === 'string' && req.query.category) {
             query.category = req.query.category;
         }
 
-        if (req.query.condition) {
+        if (typeof req.query.condition === 'string' && req.query.condition) {
             query.condition = req.query.condition;
         }
 
-        if (req.query.age_years) {
+        if (typeof req.query.age_years === 'string' && Number.isFinite(Number(req.query.age_years))) {
             query.age_years = {
-                $lte: parseInt(req.query.age_years, 10)
+                $lte: Number(req.query.age_years)
             };
         }
 

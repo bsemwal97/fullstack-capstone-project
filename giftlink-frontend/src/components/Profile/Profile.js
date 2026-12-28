@@ -1,133 +1,20 @@
-import React, { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import './Profile.css'
+import React,{useEffect,useState} from 'react';
+import {useNavigate} from 'react-router-dom';
 import {urlConfig} from '../../config';
-import { useAppContext } from '../../context/AuthContext';
-
-const Profile = () => {
-  const [userDetails, setUserDetails] = useState({});
- const [updatedDetails, setUpdatedDetails] = useState({});
- const {setUserName} = useAppContext();
- const [changed, setChanged] = useState("");
-
- const [editMode, setEditMode] = useState(false);
-  const navigate = useNavigate();
-  useEffect(() => {
-    const authtoken = sessionStorage.getItem("auth-token");
-    if (!authtoken) {
-      navigate("/app/login");
-    } else {
-      fetchUserProfile();
-    }
-  }, [navigate]);
-
-  const fetchUserProfile = async () => {
-    try {
-      const authtoken = sessionStorage.getItem("auth-token");
-      const email = sessionStorage.getItem("email");
-      const name=sessionStorage.getItem('name');
-      if (name || authtoken) {
-                const storedUserDetails = {
-                  name: name,
-                  email:email
-                };
-
-                setUserDetails(storedUserDetails);
-                setUpdatedDetails(storedUserDetails);
-              }
-} catch (error) {
-  console.error(error);
-  // Handle error case
+import {useAppContext} from '../../context/AuthContext';
+export default function Profile(){
+  const navigate=useNavigate();const {setUserName}=useAppContext();
+  const [name,setName]=useState(sessionStorage.getItem('name')||'');const [email,setEmail]=useState(sessionStorage.getItem('email')||'');const [message,setMessage]=useState('');
+  useEffect(()=>{const token=sessionStorage.getItem('auth-token');if(!token){navigate('/app/login');return;}
+    fetch(urlConfig.backendUrl+'/api/auth/profile',{headers:{Authorization:'Bearer '+token}})
+      .then(r=>{if(!r.ok)throw new Error('Please log in again');return r.json();}).then(data=>{setName(data.name);setEmail(data.email);}).catch(e=>setMessage(e.message));
+  },[navigate]);
+  async function submit(e){e.preventDefault();setMessage('');try{
+    const r=await fetch(urlConfig.backendUrl+'/api/auth/update',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+sessionStorage.getItem('auth-token')},body:JSON.stringify({name})});
+    const data=await r.json();if(!r.ok)throw new Error(data.error||'Unable to update profile');
+    sessionStorage.setItem('name',data.user.name);setUserName(data.user.name);setMessage('Profile updated.');
+  }catch(err){setMessage(err.message);}}
+  return <main className="gift-auth"><h1>My profile</h1><form onSubmit={submit}><label htmlFor="profile-email">Email</label><input className="form-control" id="profile-email" type="email" value={email} disabled/>
+  <label htmlFor="profile-name">Name</label><input className="form-control" id="profile-name" value={name} required maxLength={100} onChange={e=>setName(e.target.value)}/>
+  <button className="btn gift-primary">Save changes</button></form>{message&&<p role="status" className="mt-3">{message}</p>}</main>;
 }
-};
-
-const handleEdit = () => {
-setEditMode(true);
-};
-
-const handleInputChange = (e) => {
-setUpdatedDetails({
-  ...updatedDetails,
-  [e.target.name]: e.target.value,
-});
-};
-const handleSubmit = async (e) => {
-  e.preventDefault();
-
-  try {
-    const authtoken = sessionStorage.getItem("auth-token");
-    const email = sessionStorage.getItem("email");
-
-    if (!authtoken || !email) {
-      navigate("/app/login");
-      return;
-    }
-
-    const payload = { ...updatedDetails };
-    const response = await fetch(`${urlConfig.backendUrl}/api/auth/update`, {
-      //Step 1: Task 1
-      //Step 1: Task 2
-      //Step 1: Task 3
-    });
-
-    if (response.ok) {
-      // Update the user details in session storage
-      //Step 1: Task 4
-      //Step 1: Task 5
-      setUserDetails(updatedDetails);
-      setEditMode(false);
-      // Display success message to the user
-      setChanged("Name Changed Successfully!");
-      setTimeout(() => {
-        setChanged("");
-        navigate("/");
-      }, 1000);
-
-    } else {
-      // Handle error case
-      throw new Error("Failed to update profile");
-    }
-  } catch (error) {
-    console.error(error);
-    // Handle error case
-  }
-};
-
-return (
-<div className="profile-container">
-  {editMode ? (
-<form onSubmit={handleSubmit}>
-<label>
-  Email
-  <input
-    type="email"
-    name="email"
-    value={userDetails.email}
-    disabled // Disable the email field
-  />
-</label>
-<label>
-   Name
-   <input
-     type="text"
-     name="name"
-     value={updatedDetails.name}
-     onChange={handleInputChange}
-   />
-</label>
-
-<button type="submit">Save</button>
-</form>
-) : (
-<div className="profile-details">
-<h1>Hi, {userDetails.name}</h1>
-<p> <b>Email:</b> {userDetails.email}</p>
-<button onClick={handleEdit}>Edit</button>
-<span style={{color:'green',height:'.5cm',display:'block',fontStyle:'italic',fontSize:'12px'}}>{changed}</span>
-</div>
-)}
-</div>
-);
-};
-
-export default Profile;

@@ -3,7 +3,7 @@ const MongoClient = require('mongodb').MongoClient;
 const fs = require('fs');
 
 // MongoDB connection URL with authentication options
-let url = `${process.env.MONGO_URL}`;
+const url = process.env.MONGO_URL || 'mongodb://127.0.0.1:27017';
 let filename = `${__dirname}/gifts.json`;
 const dbName = 'giftdb';
 const collectionName = 'gifts';
@@ -36,14 +36,16 @@ async function loadData() {
             console.log("Gifts already exists in DB")
         }
     } catch (err) {
-        console.error(err);
+        throw err;
     } finally {
         // Close the connection
         await client.close();
     }
 }
 
-loadData();
+if (require.main === module) {
+    loadData().catch(err => { console.error(err); process.exitCode = 1; });
+}
 
 module.exports = {
     loadData,

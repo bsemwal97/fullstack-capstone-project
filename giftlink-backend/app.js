@@ -1,57 +1,51 @@
-/*jshint esversion: 8 */
 require('dotenv').config();
 const express = require('express');
 const cors = require('cors');
-const pinoLogger = require('./logger');
-
-const connectToDatabase = require('./models/db');
-const {loadData} = require("./util/import-mongo/index");
-
-
-const app = express();
-app.use("*", cors());
-const port = 3060;
-
-// Connect to MongoDB; we just do this one time
-connectToDatabase().then(() => {
-    pinoLogger.info('Connected to DB');
-})
-    .catch((e) => console.error('Failed to connect to DB', e));
-
-
-app.use(express.json());
-
-// Route files
-// Gift API Task 1: import the giftRoutes
-const giftRoutes = require('./routes/giftRoutes');
-
-// Search API Task 1: import the searchRoutes
-const searchRoutes = require('./routes/searchRoutes');
-
-
+const path = require('path');
+const fs = require('fs');
 const pinoHttp = require('pino-http');
 const logger = require('./logger');
+const connectToDatabase = require('./models/db');
+const { loadData } = require('./util/import-mongo/index');
 
-app.use(pinoHttp({ logger }));
+const app = express();
+const port = process.env.PORT || 3060;
+app.disable('x-powered-by');
+app.use(cors());
+app.use(express.json({ limit: '100kb' }));
+app.use(pinoHttp({ logger, redact: ['req.headers.authorization'] }));
 
-// Use Routes
-// Gift API Task 2: add the giftRoutes to the server
+const giftRoutes = require('./routes/giftRoutes');
+const searchRoutes = require('./routes/searchRoutes');
+const authRoutes = require('./routes/authRoutes');
+
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 app.use('/api/gifts', giftRoutes);
-
-// Search API Task 2: add the searchRoutes to the server
 app.use('/api/search', searchRoutes);
+app.use('/api/auth', authRoutes);
+app.use('/api', (_req, res) => res.status(404).json({ error: 'API route not found' }));
 
+const frontend = path.join(__dirname, 'public');
+if (fs.existsSync(path.join(frontend, 'index.html'))) {
+    app.use(express.static(frontend));
+    app.get('*', (_req, res) => res.sendFile(path.join(frontend, 'index.html')));
+} else {
+    app.get('/', (_req, res) => res.send('GiftLink API'));
+}
 
-// Global Error Handler
-app.use((err, req, res, next) => {
-    console.error(err);
-    res.status(500).send('Internal Server Error');
+app.use((err, _req, res, _next) => {
+    logger.error({ err }, 'Request failed');
+    res.status(err.status || 500).json({ error: err.status === 400 ? 'Invalid request' : 'Internal Server Error' });
 });
 
-app.get("/", (req, res) => {
-    res.send("Inside the server");
+async function start() {
+    await connectToDatabase();
+    logger.info('Connected to DB');
+    if (process.env.SEED_GIFTS === 'true') await loadData();
+    app.listen(port, () => logger.info('Server running on port ' + port));
+}
+if (require.main === module) start().catch(err => {
+    logger.error({ err }, 'Startup failed');
+    process.exitCode = 1;
 });
-
-app.listen(port, () => {
-    console.log(`Server running on port ${port}`);
-});
+module.exports = app;
