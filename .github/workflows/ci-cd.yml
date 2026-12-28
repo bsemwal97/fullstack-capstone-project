@@ -90,21 +90,42 @@ jobs:
           path: giftlink-frontend/build
 
   delivery:
-    name: Build deployable application image
+    name: Test and package deployable application image
     runs-on: ubuntu-latest
     needs: verify
-    permissions:
-      contents: read
-      packages: write
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 15
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
       - name: Build Docker image
-        run: docker build -t ghcr.io/bsemwal97/fullstack-capstone-project:latest .
-      - name: Publish application image on main
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker build -t giftlink:latest .
+      - name: Deploy container to test environment and smoke test
         run: |
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-          docker push ghcr.io/bsemwal97/fullstack-capstone-project:latest
+          set -euo pipefail
+          secret="$(openssl rand -hex 32)"
+          docker run -d --name giftlink --network host -e MONGO_URL=mongodb://127.0.0.1:27017 -e JWT_SECRET="$secret" -e SEED_GIFTS=true giftlink:latest
+          trap 'docker logs giftlink; docker rm -f giftlink' EXIT
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3060/health; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:3060/health
+          curl -fsS http://127.0.0.1:3060/ | grep -q 'id="root"'
+          curl -fsS http://127.0.0.1:3060/api/gifts | jq -e 'length == 16'
+      - name: Package container image for continuous delivery
+        run: docker save giftlink:latest | gzip > giftlink-image.tar.gz
+      - name: Publish deployable image artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: giftlink-deployable-image
+          path: giftlink-image.tar.gz
+          if-no-files-found: error
